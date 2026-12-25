@@ -1,0 +1,25 @@
+[tools]
+node = "24"
+python = "3.13"
+uv = "latest"
+
+[tasks.studio]
+description = "Start MLX Audio Studio"
+run = "uv run mlx_audio.server --host 127.0.0.1 --port 8000 --start-ui"
+
+[tasks.models]
+run = "uv run --locked python discovery.py"
+
+[tasks.api]
+env = { HF_HUB_OFFLINE = "1" }
+run = "uv run --locked uvicorn server:app --host 127.0.0.1 --port 8000 --loop asyncio"
+
+[tasks.web]
+run = "python -m http.server 3000 --bind 127.0.0.1 --directory web"
+
+[tasks.start]
+description = "Start Voice Cloner and MLX Audio"
+depends = ["api", "web"]
+
+[tasks.test]
+run = "uv run --locked python -m unittest discover -s tests"

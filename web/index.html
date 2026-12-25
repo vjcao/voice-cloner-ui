@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Cloner</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<main>
+<header><strong>◖))) &nbsp; Voice Cloner</strong><small>LOCAL · MLX AUDIO</small></header>
+<form>
+<section>
+<label for="model">Local model</label>
+<div class="line"><select required id="model"></select><button type="button" id="refresh">Refresh</button></div>
+<small id="info" role="status"></small>
+</section>
+<div class="columns">
+<section>
+<h2>Voice reference</h2>
+<p>Optional · Use a voice you have permission to clone.</p>
+<label for="clip">Audio sample</label>
+<input type="file" id="clip" accept="audio/*">
+<audio hidden controls id="preview"></audio>
+<label for="transcript">Exact transcript</label>
+<textarea rows="4" id="transcript" placeholder="What does the speaker say?"></textarea>
+</section>
+<section>
+<h2>Speech</h2>
+<p>Breeze reads English and Mandarin directly from the text.</p>
+<label for="speech">Text to speak</label>
+<textarea required rows="5" id="speech" placeholder="Hello, welcome home. 你好，歡迎回家。"></textarea>
+<label for="emotion">Emotion or direction</label>
+<input id="emotion" placeholder="Warm and joyful · 溫柔而開心">
+</section>
+</div>
+<section>
+<details><summary>Generation settings</summary>
+<div class="settings">
+<label>Temperature<input type="number" id="temperature" required min="0" step=".01" value=".9"></label>
+<label>Top P<input type="number" id="top_p" required min="0" max="1" step=".01" value="1"></label>
+<label>Top K<input type="number" id="top_k" required min="0" value="50"></label>
+<label>Max tokens<input type="number" id="max_tokens" required min="1" value="750"></label>
+<label>Seed<input type="number" id="seed" min="0" max="4294967295" placeholder="Random"></label>
+</div></details>
+<div class="line actions"><span role="status" id="status"></span><button disabled id="generate">Generate speech</button></div>
+<div hidden id="result"><audio controls id="output"></audio><a download="speech.wav" id="save">Download WAV</a></div>
+</section>
+</form>
+</main>
+</html>
