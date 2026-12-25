@@ -768,8 +768,7 @@ wheels = [
 
 [[package]]
 name = "mlx-audio"
-version = "0.6.13"
-source = { registry = "https://pypi.org/simple" }
+source = { editable = "mlx-audio" }
 dependencies = [
     { name = "anyio" },
     { name = "certifi" },
@@ -788,10 +787,6 @@ dependencies = [
     { name = "transformers", extra = ["chat-template"] },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/36/f5/f5731122be1d1e689607f8dd67b697fae7d3eaad848ed515f7c28e9450e2/mlx_audio-0.6.13.tar.gz", hash = "sha256:f7c7b163499e64a1f825c6970cad8344e30192f1c8cd3d515317194966bebddb", size = 2804761, upload-time = "2026-12-21T16:37:24.424Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/f2/d154227164fc9c14275a65fe7e1d0372aed239ca4303383ceeec75699c5c/mlx_audio-0.6.13-py3-none-any.whl", hash = "sha256:2d559691548c70a1460f9308ba44cf8c4d2d3c7bf6fbfca81d32b774f6915a12", size = 3319704, upload-time = "2026-12-21T16:37:22.75Z" },
-]
 
 [package.optional-dependencies]
 server = [
@@ -801,6 +796,70 @@ server = [
     { name = "uvicorn", extra = ["standard"] },
     { name = "webrtcvad-wheels" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.14.2" },
+    { name = "av", marker = "extra == 'all'", specifier = ">=14.0.0" },
+    { name = "av", marker = "extra == 'v2a'", specifier = ">=14.0.0" },
+    { name = "black", marker = "extra == 'dev'", specifier = ">=26.10.1" },
+    { name = "certifi", specifier = ">=2026.10.18" },
+    { name = "fastapi", marker = "extra == 'all'", specifier = ">=0.95.0" },
+    { name = "fastapi", marker = "extra == 'server'", specifier = ">=0.95.0" },
+    { name = "filelock", specifier = ">=4.3.0" },
+    { name = "fsspec", specifier = ">=2026.6.0" },
+    { name = "httpx2", marker = "extra == 'dev'", specifier = ">=2.0.0,<3" },
+    { name = "huggingface-hub", specifier = ">=1.0" },
+    { name = "isort", marker = "extra == 'dev'", specifier = ">=5.13.2" },
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "miniaudio", specifier = ">=1.71" },
+    { name = "mistral-common", extras = ["audio"], marker = "extra == 'all'" },
+    { name = "mistral-common", extras = ["audio"], marker = "extra == 'tts'" },
+    { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.7.7" },
+    { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=1.0.7" },
+    { name = "mlx", specifier = ">=0.32.4" },
+    { name = "mlx", marker = "extra == 'all'", specifier = ">=0.32.5" },
+    { name = "mlx", marker = "extra == 'music'", specifier = ">=0.32.5" },
+    { name = "mlx-lm", marker = "python_full_version >= '3.11' and extra == 'parity'", specifier = "==0.32.2" },
+    { name = "mlx-lm", marker = "extra == 'all'", specifier = ">=0.31.1" },
+    { name = "mlx-lm", marker = "extra == 'llm'", specifier = ">=0.31.1" },
+    { name = "mlx-lm", marker = "extra == 'sts'", specifier = ">=0.31.1" },
+    { name = "numpy", specifier = ">=1.26.4" },
+    { name = "opentelemetry-api", marker = "extra == 'all'", specifier = ">=1.45.2,<1.46" },
+    { name = "opentelemetry-api", marker = "extra == 'server'", specifier = ">=1.45.2,<1.46" },
+    { name = "pillow", marker = "extra == 'all'", specifier = ">=13.0.0" },
+    { name = "pillow", marker = "extra == 'tts'", specifier = ">=13.0.0" },
+    { name = "pillow", marker = "extra == 'v2a'", specifier = ">=13.0.0" },
+    { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.7.0" },
+    { name = "py3langid", marker = "extra == 'all'", specifier = ">=0.3,<0.4" },
+    { name = "py3langid", marker = "extra == 'music'", specifier = ">=0.3,<0.4" },
+    { name = "pygments", marker = "extra == 'dev'", specifier = ">=2.20.0" },
+    { name = "pygments", marker = "extra == 'docs'", specifier = ">=2.20.0" },
+    { name = "pymdown-extensions", marker = "extra == 'docs'", specifier = ">=11.0.1" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=1.0.0" },
+    { name = "pytest-xdist", marker = "extra == 'dev'", specifier = ">=3.8.0" },
+    { name = "python-multipart", marker = "extra == 'all'", specifier = ">=0.0.31" },
+    { name = "python-multipart", marker = "extra == 'server'", specifier = ">=0.0.31" },
+    { name = "pyyaml", marker = "extra == 'all'", specifier = ">=6.0" },
+    { name = "pyyaml", marker = "extra == 'music'", specifier = ">=6.0" },
+    { name = "requests", specifier = ">=2.33.0" },
+    { name = "scipy", specifier = ">=1.10.0" },
+    { name = "sentencepiece", specifier = ">=0.2.0" },
+    { name = "sounddevice", specifier = ">=0.5.3" },
+    { name = "tqdm", specifier = ">=4.67.1" },
+    { name = "transformers", extras = ["chat-template"], specifier = ">=5.14.0" },
+    { name = "urllib3", specifier = ">=2.8.0" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'all'", specifier = ">=0.22.0" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'server'", specifier = ">=0.22.0" },
+    { name = "virtualenv", marker = "extra == 'dev'", specifier = ">=21.15.6" },
+    { name = "webrtcvad-wheels", marker = "extra == 'all'", specifier = ">=2.0.14.post1" },
+    { name = "webrtcvad-wheels", marker = "extra == 'server'", specifier = ">=2.0.14.post1" },
+    { name = "webrtcvad-wheels", marker = "extra == 'sts'", specifier = ">=2.0.14.post1" },
+    { name = "zstandard", marker = "extra == 'all'", specifier = ">=0.23.0" },
+    { name = "zstandard", marker = "extra == 'stt'", specifier = ">=0.23.0" },
+]
+provides-extras = ["music", "stt", "tts", "v2a", "server", "sts", "all", "llm", "parity", "dev", "docs"]
 
 [[package]]
 name = "mlx-metal"
@@ -1567,7 +1626,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "mlx-audio", extras = ["server"], specifier = ">=0.6.13" }]
+requires-dist = [{ name = "mlx-audio", extras = ["server"], editable = "mlx-audio" }]
 
 [[package]]
 name = "watchfiles"

@@ -18,7 +18,7 @@ node_modules/
 .npmrc
 logs/
 *.log
-models/
+/models/
 *.safetensors
 *.gguf
 *.pt
@@ -27,7 +27,7 @@ recordings/
 references/
 outputs/
 generated/
-audio/
+/audio/
 *.wav
 *.mp3
 *.flac
@@ -39,3 +39,6 @@ audio/
 *.mp4
 *.aif*
 *.caf
+
+.voice-cloner/
+/voices/

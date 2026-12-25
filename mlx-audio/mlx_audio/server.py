@@ -115,6 +115,15 @@ class ModelProvider:
 
 
 app = FastAPI()
+local_studio = os.getenv("MLX_LOCAL_STUDIO") == "1"
+if local_studio:
+    from fastapi.middleware.trustedhost import TrustedHostMiddleware
+
+    from mlx_audio.local_models import local_models
+    from mlx_audio.voice_profiles import router, read_profile
+
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    app.include_router(router)
 
 
 # Add CORS middleware
@@ -214,6 +223,7 @@ def _resolve_ref_audio(model, source: str | io.BytesIO) -> str | mx.array:
 
 # Request schemas for OpenAI-compatible endpoints
 class SpeechRequest(BaseModel):
+    profile_id: uuid.UUID | None = None
     model: str
     input: str
     instruct: str | None = None
@@ -1102,7 +1112,9 @@ async def list_models():
     Get list of models - provided in OpenAI API compliant format.
     """
     models = await model_provider.get_available_models()
-    models_data = []
+    models_data = await asyncio.to_thread(local_models) if local_studio else []
+    installed = {item["id"] for item in models_data}
+    models = [name for name in models if name not in installed]
     for model in models:
         models_data.append(
             {
@@ -1155,6 +1167,13 @@ async def remove_model(model_name: str):
 @app.post("/v1/audio/speech")
 async def tts_speech(payload: SpeechRequest, request: Request):
     """Generate speech audio following the OpenAI text-to-speech API."""
+    if payload.profile_id is not None:
+        if not local_studio or payload.ref_audio is not None or payload.ref_text is not None:
+            raise HTTPException(400, "Use a local voice profile or an inline reference")
+        metadata, audio = await asyncio.to_thread(read_profile, payload.profile_id)
+        payload.ref_audio = str(audio)
+        payload.ref_text = metadata["transcript"]
+        payload.profile_id = None
     # Keep path checks and base64 decoding off the event loop.
     if payload.ref_audio is not None:
         task = await asyncio.to_thread(SpeechTaskPayload, payload)

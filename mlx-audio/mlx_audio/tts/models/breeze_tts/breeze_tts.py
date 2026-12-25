@@ -823,7 +823,14 @@ class Model(nn.Module):
         if self.audio_tokenizer is None:
             raise RuntimeError("Breeze audio tokenizer was not loaded")
         if isinstance(ref_audio, (str, Path)):
-            audio = load_audio(str(ref_audio), sample_rate=self.sample_rate)
+            # Keep one evaluated reference per loaded model, never in its weights.
+            path = Path(ref_audio).resolve()
+            stat = path.stat()
+            key = (path, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            cached = getattr(self, "_last_reference", None)
+            if cached is not None and cached[0] == key:
+                return cached[1]
+            audio = load_audio(str(path), sample_rate=self.sample_rate)
         else:
             audio = ref_audio
         audio = mx.array(audio)
@@ -840,7 +847,11 @@ class Model(nn.Module):
                 "Breeze supports exactly one reference audio item per generation; "
                 f"received batch size {audio.shape[0]}."
             )
-        return mx.transpose(self.audio_tokenizer.encode(audio), (0, 2, 1))
+        tokens = mx.transpose(self.audio_tokenizer.encode(audio), (0, 2, 1))
+        if isinstance(ref_audio, (str, Path)):
+            mx.eval(tokens)
+            object.__setattr__(self, "_last_reference", (key, tokens))
+        return tokens
 
     def _prompt_embeddings(
         self,

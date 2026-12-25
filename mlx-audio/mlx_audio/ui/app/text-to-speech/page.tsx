@@ -1,603 +1,194 @@
 "use client"
 
-import type React from "react"
-
-import { useState, useRef, useEffect } from "react"
-import { ChevronDown, Download, ThumbsUp, ThumbsDown, Play, Pause, RefreshCw } from "lucide-react"
+import Link from "next/link"
+import { useEffect, useState } from "react"
 import { LayoutWrapper } from "@/components/layout-wrapper"
-import { VoiceSelection } from "@/components/voice-selection"
 
-// Custom range input component with colored progress
-function RangeInput({
-  min,
-  max,
-  step,
-  value,
-  onChange,
-  className = "",
-  ariaLabel,
-}: {
-  min: number
-  max: number
-  step: number
-  value: number
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void
-  className?: string
-  ariaLabel?: string
-}) {
-  const percentage = ((value - Number(min)) / (Number(max) - Number(min))) * 100
+const api = (process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1") +
+  ":" + (process.env.NEXT_PUBLIC_API_PORT || "8000") + "/v1"
+type Entry = { id: string; name: string }
+type Model = Entry & { owned_by: string; model_type: string }
+const field = "block w-full mt-2 rounded-lg border bg-transparent p-2 dark:border-gray-600"
+const button = "rounded-lg border px-4 py-2 disabled:opacity-50 dark:border-gray-600"
+const settings = [
+  ["temperature", "Temperature", 0.9, 0, 0.01],
+  ["top_p", "Top P", 1, 0, 0.01],
+  ["top_k", "Top K", 50, 0, 1],
+  ["max_tokens", "Max tokens", 750, 1, 1],
+  ["seed", "Seed", "", 0, 1],
+] as const
 
-  return (
-    <div className={`relative flex-1 ${className}`}>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={onChange}
-        className="w-full appearance-none bg-transparent cursor-pointer"
-        aria-label={ariaLabel}
-        style={{
-          background: `linear-gradient(to right, #0ea5e9 0%, #0ea5e9 ${percentage}%, #e5e7eb ${percentage}%, #e5e7eb 100%)`,
-          height: "2px",
-          borderRadius: "2px",
-        }}
-      />
-    </div>
-  )
+async function request(path: string, init?: RequestInit) {
+  const response = await fetch(api + path, { cache: "no-store", ...init })
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(typeof error.detail === "string" ? error.detail : "Request failed. Check the API logs.")
+  }
+  return response
 }
 
-export default function SpeechSynthesis() {
-  const [text, setText] = useState("But I also have other interests, such as playing tic-tac-toe.")
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [isGenerating, setIsGenerating] = useState(false)
-  const [speed, setSpeed] = useState(1)
-  const [pitch, setPitch] = useState(0)
-  const [volume, setVolume] = useState(1)
-  const [currentTime, setCurrentTime] = useState("00:00")
-  const [duration, setDuration] = useState("00:04")
-  const [activeTab, setActiveTab] = useState<"settings" | "history">("settings")
-  const [baseModel, setBaseModel] = useState("Marvis-AI/marvis-tts-100m-v0.2")
-  const [quantization, setQuantization] = useState("6bit")
-  const LANGUAGES = [
-    { code: "a", label: "English-US" },
-    { code: "b", label: "English-GB" },
-    { code: "z", label: "中文 (Mandarin)" },
-  ]
-  const [langCode, setLangCode] = useState("a")
-  const ZH_VOICES = [
-    { code: "zf_xiaobei", label: "小贝 (女)" },
-    { code: "zf_xiaoni", label: "小妮 (女)" },
-    { code: "zf_xiaoxiao", label: "小肖 (女)" },
-    { code: "zf_xiaoyi", label: "小依 (女)" },
-    { code: "zm_yunjian", label: "云健 (男)" },
-    { code: "zm_yunxi", label: "云希 (男)" },
-    { code: "zm_yunxia", label: "云夏 (男)" },
-    { code: "zm_yunyang", label: "云阳 (男)" },
-  ]
-  const AM_VOICES = [
-    { code: "af_heart", label: "af_heart (Female)" },
-    { code: "af_bella", label: "af_bella (Female)" },
-    { code: "am_adam", label: "am_adam (Male)" },
-    { code: "am_michael", label: "am_michael (Male)" },
-  ]
-  const GB_VOICES = [
-    { code: "bf_emma", label: "bf_emma (Female)" },
-    { code: "bf_isabella", label: "bf_isabella (Female)" },
-    { code: "bm_george", label: "bm_george (Male)" },
-    { code: "bm_lewis", label: "bm_lewis (Male)" },
-  ]
-  const [liked, setLiked] = useState<boolean | null>(null)
-  const [selectedVoice, setSelectedVoice] = useState("conversational_a")
+function inlineAudio(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
 
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-
-  // Helper function to check if the model is a Marvis model
-  const isMarvisModel = (modelName: string) => {
-    return modelName.toLowerCase().includes("marvis")
-  }
-
-  // Helper function to get available quantizations for a model
-  const getAvailableQuantizations = (modelName: string) => {
-    if (modelName === "Marvis-AI/marvis-tts-100m-v0.2") {
-      return ["none", "6bit", "8bit"]
-    } else if (modelName === "Marvis-AI/marvis-tts-250m-v0.2") {
-      return ["none", "4bit", "6bit", "8bit"]
-    } else if (modelName === "Marvis-AI/marvis-tts-250m-v0.1") {
-      return ["none", "4bit", "8bit"]
-    }
-    return []
-  }
-
-  // Helper function to construct the full model name
-  const getFullModelName = () => {
-    if (isMarvisModel(baseModel) && quantization !== "none") {
-      return `${baseModel}-MLX-${quantization}`
-    }
-    return baseModel
-  }
-
-  // Get the current full model name
-  const model = getFullModelName()
-
-  // Keep the selected voice in sync with model / language changes
+function useAudio(source?: Blob) {
+  const [url, setUrl] = useState("")
   useEffect(() => {
-    const m = model.toLowerCase()
-    if (m.includes("kokoro")) {
-      setSelectedVoice(langCode === "z" ? "zf_xiaobei" : langCode === "b" ? "bf_emma" : "af_heart")
-    } else if (m.includes("marvis")) {
-      setSelectedVoice("conversational_a")
-    }
-  }, [langCode, model])
+    const next = source ? URL.createObjectURL(source) : ""
+    setUrl(next)
+    return () => { if (next) URL.revokeObjectURL(next) }
+  }, [source])
+  return url
+}
 
-  const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setText(e.target.value)
+export default function LocalSpeech() {
+  const [models, setModels] = useState<Model[]>([])
+  const [model, setModel] = useState("")
+  const [profiles, setProfiles] = useState<Entry[]>([])
+  const [profile, setProfile] = useState("")
+  const [audio, setAudio] = useState<File>()
+  const [result, setResult] = useState<Blob>()
+  const [transcript, setTranscript] = useState("")
+  const [name, setName] = useState("")
+  const [status, setStatus] = useState("")
+  const [busy, setBusy] = useState(false)
+  const sample = useAudio(audio)
+  const output = useAudio(result)
+
+  async function run(message: string, action: () => Promise<string>) {
+    setBusy(true)
+    setStatus(message)
+    try { setStatus(await action()) }
+    catch (error) { setStatus(error instanceof Error ? error.message : "Check the API on port 8000.") }
+    finally { setBusy(false) }
   }
 
-  const handleModelChange = (newModel: string) => {
-    setBaseModel(newModel)
-    // Set default quantization based on available options
-    if (isMarvisModel(newModel)) {
-      const availableQuants = getAvailableQuantizations(newModel)
-      if (availableQuants.includes("6bit")) {
-        setQuantization("6bit")
-      } else if (availableQuants.length > 0) {
-        setQuantization(availableQuants[0])
-      }
-    }
+  function refresh() {
+    return run("Scanning local models…", async () => {
+      const list: Model[] = (await (await request("/models")).json()).data
+      const local = list.filter(item => item.owned_by === "local")
+      setModels(local)
+      setModel(old => local.find(item => item.id === old)?.id || local[0]?.id || "")
+      const voices: Entry[] = await (await request("/profiles")).json()
+      setProfiles(voices)
+      setProfile(old => voices.some(item => item.id === old) ? old : "")
+      return local.length ? "" : "No TTS models found. Check OMLX_MODELS_DIR and refresh."
+    })
   }
 
-  const handlePlayPause = () => {
-    if (!audioRef.current || !audioRef.current.src || audioRef.current.src === window.location.href) {
-      // If no audio is loaded, or src is not a valid audio source, try to generate first.
-      // This can happen if the user clicks play before generating or after an error.
-      handleGenerate()
-      return
-    }
+  useEffect(() => { void refresh() }, [])
 
-    if (isPlaying) {
-      audioRef.current?.pause()
-    } else {
-      audioRef.current?.play()
-    }
-    setIsPlaying(!isPlaying)
+  function save() {
+    return run("Saving…", async () => {
+      if (!audio || !transcript.trim() || !name.trim()) return "Add audio, transcript and a profile name."
+      const data = new FormData()
+      data.append("audio", audio)
+      data.append("name", name.trim())
+      data.append("transcript", transcript.trim())
+      const voice = await (await request("/profiles", {method: "POST", body: data})).json()
+      setProfiles([...profiles, voice])
+      setProfile(voice.id)
+      setAudio(undefined)
+      setTranscript("")
+      setName("")
+      return "Voice saved locally."
+    })
   }
 
-  const handleGenerate = async () => {
-    if (!audioRef.current) return
-    setIsGenerating(true)
+  function remove() {
+    if (!confirm("Delete this saved reference audio and transcript?")) return
+    return run("Deleting…", async () => {
+      await request("/profiles/" + profile, {method: "DELETE"})
+      setProfiles(profiles.filter(item => item.id !== profile))
+      setProfile("")
+      return "Voice deleted."
+    })
+  }
 
-    const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost';
-    const API_PORT = process.env.NEXT_PUBLIC_API_PORT || '8000';
-
-    try {
-      const response = await fetch(`${API_BASE_URL}:${API_PORT}/v1/audio/speech`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: model, // Or the specific model identifier if different
-          input: text,
-          voice: selectedVoice,
-          speed: speed,
-          ...(model.toLowerCase().includes("kokoro") ? { lang_code: langCode } : {}),
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const blob = await response.blob()
-      const audioUrl = URL.createObjectURL(blob)
-      audioRef.current.src = audioUrl
-
-      audioRef.current.onloadedmetadata = () => {
-        setDuration(formatTime(Math.floor(audioRef.current?.duration || 0)))
-        setCurrentTime("00:00")
-        setIsPlaying(true)
-        audioRef.current?.play()
-      }
-
-      audioRef.current.ontimeupdate = () => {
-        setCurrentTime(formatTime(Math.floor(audioRef.current?.currentTime || 0)))
-      }
-
-      audioRef.current.onended = () => {
-        setIsPlaying(false)
-        setCurrentTime("00:00")
-         // Revoke the object URL to free up resources
-        if (audioRef.current?.src.startsWith("blob:")) {
-          URL.revokeObjectURL(audioRef.current.src)
+  function generate(data: FormData) {
+    return run("Generating speech…", async () => {
+      const input = String(data.get("input")).trim()
+      if (!input) return "Enter text to speak."
+      const body: Record<string, unknown> = {model, input, response_format: "wav", instruct: data.get("instruct") || null}
+      for (const [key] of settings) if (data.get(key)) body[key] = Number(data.get(key))
+      if (profile) body.profile_id = profile
+      else {
+        if (!!audio !== !!transcript.trim()) return "Provide both audio and its transcript."
+        if (audio) {
+          body.ref_audio = await inlineAudio(audio)
+          body.ref_text = transcript.trim()
         }
       }
-    } catch (error) {
-      console.error("Error generating speech:", error)
-      // Handle error appropriately in the UI
-    } finally {
-      setIsGenerating(false)
-    }
+      const response = await request("/audio/speech", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+      })
+      setResult(await response.blob())
+      return "Speech ready"
+    })
   }
 
-  const handleDownload = () => {
-    // In a real app, this would download the audio file
-    alert("Downloading audio...")
-  }
-
-  const handleFeedback = (isPositive: boolean) => {
-    setLiked(isPositive)
-  }
-
-  const getCharacterCount = () => {
-    return text.length
-  }
-
-  const formatTime = (seconds: number) => {
-    return `00:${seconds.toString().padStart(2, "0")}`
-  }
-
-  const handleVoiceChange = (voice: string) => {
-    setSelectedVoice(voice)
-  }
-
-  return (
-    <LayoutWrapper activeTab="audio" activePage="text-to-speech">
-      <div className="flex flex-1 overflow-hidden">
-        {/* Text Input Area */}
-        <div className="flex-1 overflow-auto border-r border-gray-200 dark:border-gray-700 p-6">
-          <h1 className="mb-6 text-2xl font-bold">Speech Synthesis</h1>
-          <textarea
-            className="min-h-[200px] w-full resize-none rounded-md border border-gray-200 dark:border-gray-700 p-4 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 focus:border-blue-500 focus:outline-none"
-            value={text}
-            onChange={handleTextChange}
-            placeholder="Enter text to convert to speech..."
-          />
-          <div className="mt-auto flex items-center justify-between pt-4 text-xs text-gray-500 dark:text-gray-400">
-            <div className="flex items-center space-x-2">
-              <span>Long Text</span>
-              <div className="h-2 w-2 rounded-full bg-gray-400 dark:bg-gray-500"></div>
-            </div>
-            <div className="flex items-center space-x-2">
-              <span>{getCharacterCount()} / 5,000 characters</span>
-              <div className="h-2 w-2 rounded-full bg-gray-200 dark:bg-gray-600"></div>
-            </div>
-          </div>
-          <div className="mt-4 flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <div className="relative">
-                <select
-                  className="flex appearance-none items-center rounded-md border border-gray-200 dark:border-gray-700 px-2 py-1 pr-6 text-xs bg-white dark:bg-gray-800"
-                  value={langCode}
-                  onChange={(e) => setLangCode(e.target.value)}
-                >
-                  {LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-1.5 top-1.5 h-3 w-3 pointer-events-none" />
-              </div>
-              {model.toLowerCase().includes("kokoro") && (
-                <div className="relative">
-                  <select
-                    className="flex appearance-none items-center rounded-md border border-gray-200 dark:border-gray-700 px-2 py-1 pr-6 text-xs bg-white dark:bg-gray-800"
-                    value={selectedVoice}
-                    onChange={(e) => setSelectedVoice(e.target.value)}
-                  >
-                    {({ a: AM_VOICES, b: GB_VOICES, z: ZH_VOICES }[langCode] || AM_VOICES).map((v) => (
-                      <option key={v.code} value={v.code}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-1.5 top-1.5 h-3 w-3 pointer-events-none" />
-                </div>
-              )}
-              <button
-                className="rounded-md border border-gray-200 dark:border-gray-700 p-1 hover:bg-gray-50 dark:hover:bg-gray-800"
-                onClick={handleDownload}
-              >
-                <Download className="h-4 w-4 text-gray-500 dark:text-gray-400" />
-              </button>
-            </div>
-            <div className="flex items-center space-x-2">
-              <button
-                className={`rounded-md bg-sky-500 dark:bg-sky-600 px-3 py-1 text-sm text-white flex items-center hover:bg-sky-600 dark:hover:bg-sky-700 ${isGenerating ? "animate-pulse" : ""}`}
-                onClick={handleGenerate}
-                disabled={isGenerating}
-              >
-                {isGenerating ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 mr-1 animate-spin" />
-                    Generating...
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="h-4 w-4 mr-1" />
-                    Generate
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
+  return <LayoutWrapper activeTab="audio" activePage="text-to-speech">
+    <main className="flex-1 overflow-auto p-6">
+      <form className="mx-auto max-w-5xl space-y-6 text-sm" onSubmit={event => {
+        event.preventDefault()
+        void generate(new FormData(event.currentTarget))
+      }}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold">Local speech synthesis</h1>
+          <Link className="underline" href="/text-to-speech/classic">Classic Studio</Link>
         </div>
-
-        {/* Settings Panel */}
-        <div className="w-80 overflow-auto p-4 bg-white dark:bg-gray-900">
-          <div className="mb-4 flex space-x-4 border-b border-gray-200 dark:border-gray-700 pb-2">
-            <button
-              className={`pb-2 text-sm ${activeTab === "settings" ? "border-b-2 border-black dark:border-white font-medium" : "text-gray-500 dark:text-gray-400"}`}
-              onClick={() => setActiveTab("settings")}
-            >
-              Settings
-            </button>
-            <button
-              className={`pb-2 text-sm ${activeTab === "history" ? "border-b-2 border-black dark:border-white font-medium" : "text-gray-500 dark:text-gray-400"}`}
-              onClick={() => setActiveTab("history")}
-            >
-              History
-            </button>
+        <fieldset disabled={busy} className="space-y-5">
+          <div className="flex items-end gap-3">
+            <label className="min-w-0 flex-1">Local model
+              <select className={field} value={model} onChange={e => setModel(e.target.value)}>
+                {models.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <button type="button" className={button} onClick={refresh}>Refresh</button>
           </div>
-
-          {activeTab === "settings" ? (
-            <>
-              <div className="mb-6">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm">Model</span>
-                  <div className="relative">
-                    <select
-                      className="flex w-40 appearance-none items-center justify-between rounded-md border border-gray-200 dark:border-gray-700 px-2 py-1 text-sm pr-8 bg-white dark:bg-gray-800"
-                      value={baseModel}
-                      onChange={(e) => handleModelChange(e.target.value)}
-                    >
-                      <option value="Marvis-AI/marvis-tts-100m-v0.2">Marvis-TTS-100m-v0.2</option>
-                      <option value="Marvis-AI/marvis-tts-250m-v0.2">Marvis-TTS-250m-v0.2</option>
-                      <option value="Marvis-AI/marvis-tts-250m-v0.1">Marvis-TTS-250m-v0.1</option>
-                      <option value="mlx-community/Kokoro-82M-bf16">Kokoro</option>
-                      <option value="mlx-community/Spark-TTS-0.5B-bf16">SparkTTS</option>
-                    </select>
-                    <ChevronDown className="absolute right-2 top-2 h-4 w-4 pointer-events-none" />
-                  </div>
-                </div>
-              </div>
-
-              {isMarvisModel(baseModel) && (
-                <div className="mb-6">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-sm">Quantization</span>
-                    <div className="relative">
-                      <select
-                        className="flex w-40 appearance-none items-center justify-between rounded-md border border-gray-200 dark:border-gray-700 px-2 py-1 text-sm pr-8 bg-white dark:bg-gray-800"
-                        value={quantization}
-                        onChange={(e) => setQuantization(e.target.value)}
-                      >
-                        {getAvailableQuantizations(baseModel).map((quant) => (
-                          <option key={quant} value={quant}>
-                            {quant === "none" ? "None (bf16)" : quant.replace("bit", "-bit")}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="absolute right-2 top-2 h-4 w-4 pointer-events-none" />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="mb-6">
-                <div className="text-xs text-gray-500 dark:text-gray-400">
-                  <span className="font-medium">Selected Model:</span> <span className="font-mono">{model}</span>
-                </div>
-              </div>
-
-
-
-              <div className="mb-6">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm">Speed</span>
-                  <div className="flex items-center">
-                    <div className="flex space-x-2 mr-2">
-                      <button
-                        onClick={() => setSpeed(0.5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${speed === 0.5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        0.5x
-                      </button>
-                      <button
-                        onClick={() => setSpeed(1)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${speed === 1 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        1x
-                      </button>
-                      <button
-                        onClick={() => setSpeed(1.5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${speed === 1.5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        1.5x
-                      </button>
-                    </div>
-                    <span className="text-sm font-medium">{speed}x</span>
-                  </div>
-                </div>
-                <div className="flex items-center">
-                  <span className="text-xs text-gray-500 mr-2">Slow</span>
-                  <RangeInput
-                    min={0.5}
-                    max={2}
-                    step={0.1}
-                    value={speed}
-                    onChange={(e) => setSpeed(Number.parseFloat(e.target.value))}
-                    ariaLabel="Speed control"
-                  />
-                  <span className="text-xs text-gray-500 ml-2">Fast</span>
-                </div>
-              </div>
-
-              <div className="mb-6">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm">Pitch</span>
-                  <div className="flex items-center">
-                    <div className="flex space-x-2 mr-2">
-                      <button
-                        onClick={() => setPitch(-5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${pitch === -5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        Low
-                      </button>
-                      <button
-                        onClick={() => setPitch(0)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${pitch === 0 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        Normal
-                      </button>
-                      <button
-                        onClick={() => setPitch(5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${pitch === 5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        High
-                      </button>
-                    </div>
-                    <span className="text-sm font-medium">{pitch}</span>
-                  </div>
-                </div>
-                <div className="flex items-center">
-                  <span className="text-xs text-gray-500 mr-2">-10</span>
-                  <RangeInput
-                    min={-10}
-                    max={10}
-                    step={1}
-                    value={pitch}
-                    onChange={(e) => setPitch(Number.parseInt(e.target.value))}
-                    ariaLabel="Pitch control"
-                  />
-                  <span className="text-xs text-gray-500 ml-2">+10</span>
-                </div>
-              </div>
-
-              <div className="mb-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm">Volume</span>
-                  <div className="flex items-center">
-                    <div className="flex space-x-2 mr-2">
-                      <button
-                        onClick={() => setVolume(0.5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${volume === 0.5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        Quiet
-                      </button>
-                      <button
-                        onClick={() => setVolume(1)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${volume === 1 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        Normal
-                      </button>
-                      <button
-                        onClick={() => setVolume(1.5)}
-                        className={`px-2 py-0.5 text-xs rounded-md ${volume === 1.5 ? "bg-sky-100 dark:bg-sky-900 text-sky-600 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300"}`}
-                      >
-                        Loud
-                      </button>
-                    </div>
-                    <span className="text-sm font-medium">{volume}x</span>
-                  </div>
-                </div>
-                <div className="flex items-center">
-                  <span className="text-xs text-gray-500 mr-2">0</span>
-                  <RangeInput
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    value={volume}
-                    onChange={(e) => setVolume(Number.parseFloat(e.target.value))}
-                    ariaLabel="Volume control"
-                  />
-                  <span className="text-xs text-gray-500 ml-2">2</span>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="py-4 text-center text-sm text-gray-500 dark:text-gray-400">
-              <p>No history available</p>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Audio Player */}
-      <div className="border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 w-full">
-        <div className="flex items-center w-full px-0">
-          <button
-            className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 ml-4"
-            onClick={handlePlayPause}
-          >
-            {isPlaying ? <Pause className="h-6 w-6" /> : <Play className="h-6 w-6" />}
-          </button>
-
-          <div className="flex flex-col justify-between h-full flex-1 px-4 py-2">
-            <div className="flex items-center justify-between w-full">
-              <div className="text-sm">
-                {selectedVoice}: {text.length > 20 ? text.substring(0, 20) + "..." : text}
-              </div>
-              <div className="flex items-center space-x-2">
-                <div className="text-xs text-gray-500 dark:text-gray-400 mr-2">How did this sound?</div>
-                <button
-                  className="rounded-md border border-gray-200 dark:border-gray-700 p-1 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  onClick={() => handleFeedback(true)}
-                >
-                  <ThumbsUp
-                    className={`h-4 w-4 ${liked === true ? "text-sky-500" : "text-gray-500 dark:text-gray-400"}`}
-                  />
-                </button>
-                <button
-                  className="rounded-md border border-gray-200 dark:border-gray-700 p-1 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  onClick={() => handleFeedback(false)}
-                >
-                  <ThumbsDown
-                    className={`h-4 w-4 ${liked === false ? "text-sky-500" : "text-gray-500 dark:text-gray-400"}`}
-                  />
-                </button>
-                <button
-                  className="rounded-md border border-gray-200 dark:border-gray-700 p-1 hover:bg-gray-50 dark:hover:bg-gray-800"
-                  onClick={handleDownload}
-                >
-                  <Download className="h-4 w-4 text-gray-500 dark:text-gray-400" />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center mt-2">
-              <div
-                className="flex-1 bg-gray-200 dark:bg-gray-700 h-1 rounded-full cursor-pointer relative"
-                onClick={(e) => {
-                  if (!audioRef.current || !audioRef.current.duration) return
-                  const bar = e.currentTarget
-                  const rect = bar.getBoundingClientRect()
-                  const position = (e.clientX - rect.left) / rect.width
-                  audioRef.current.currentTime = position * audioRef.current.duration
-                  setCurrentTime(formatTime(Math.floor(audioRef.current.currentTime)))
-                }}
-              >
-                <div
-                  className="bg-black dark:bg-white h-1 rounded-full absolute top-0 left-0"
-                  style={{
-                    width: audioRef.current?.duration
-                      ? `${(audioRef.current.currentTime / audioRef.current.duration) * 100}%`
-                      : "0%",
-                  }}
-                ></div>
-              </div>
-              <div className="text-xs text-gray-500 dark:text-gray-400 ml-4 whitespace-nowrap mr-4">
-                {currentTime} / {duration}
-              </div>
-            </div>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="space-y-4 rounded-xl border p-5 dark:border-gray-700">
+              <h2 className="text-lg font-semibold">Voice reference</h2>
+              <p>Use a voice you have permission to clone. Saved samples and transcripts stay on this Mac.</p>
+              <select aria-label="Voice profile" className={field} value={profile} onChange={e => { setProfile(e.target.value); setAudio(undefined); setTranscript(""); setName("") }}>
+                <option value="">No profile · optional reference</option>
+                {profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+              {profile ? <button className={button} type="button" onClick={remove}>Delete profile</button> :
+                <div className="space-y-3" hidden={!!profile}>
+                  <input aria-label="Reference audio" type="file" accept="audio/*" className="w-full" onChange={e => setAudio(e.target.files?.[0])}/>
+                  {sample && <audio className="w-full" controls src={sample}/>}
+                  <label className="block">Exact transcript<textarea className={field} rows={3} value={transcript} onChange={e => setTranscript(e.target.value)}/></label>
+                  <input className={field} placeholder="Profile name" value={name} onChange={e => setName(e.target.value)}/>
+                  <button className={button} type="button" onClick={save}>Save voice</button>
+                </div>}
+            </section>
+            <section className="space-y-4 rounded-xl border p-5 dark:border-gray-700">
+              <h2 className="text-lg font-semibold">Speech</h2>
+              <p>Breeze reads English and Mandarin. Other models may differ in language and cloning support.</p>
+              <label className="block">Text to speak<textarea className={field} required name="input" rows={7} placeholder="Welcome home. 歡迎回家。"/></label>
+              <label className="block">Emotion or direction<input className={field} name="instruct" placeholder="Warm and joyful · 溫柔而開心"/></label>
+            </section>
           </div>
-        </div>
-      </div>
-
-      {/* Hidden audio element for actual implementation */}
-      <audio ref={audioRef} className="hidden" />
-    </LayoutWrapper>
-  )
+          <details><summary className="cursor-pointer font-medium">Generation settings</summary>
+            <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
+              {settings.map(([key, label, value, min, step]) => <label key={key}>{label}
+                <input className={field} name={key} type="number" min={min} step={step} max={key === "top_p" ? 1 : key === "seed" ? 4294967295 : undefined} defaultValue={value} required={key !== "seed"} placeholder="Random"/>
+              </label>)}
+            </div>
+          </details>
+          <div className="flex items-center gap-4">
+            <button disabled={!model} className="rounded-lg bg-blue-600 px-5 py-3 font-medium text-white disabled:opacity-50">Generate speech</button>
+            <span role="status">{status}</span>
+          </div>
+        </fieldset>
+        {output && <div className="flex items-center gap-5"><audio controls className="flex-1" src={output}/><a className="underline" download="speech.wav" href={output}>Download WAV</a></div>}
+      </form>
+    </main>
+  </LayoutWrapper>
 }

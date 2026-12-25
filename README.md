@@ -1,10 +1,10 @@
 # Voice Cloner
 
-Local speech synthesis and reference-based cloning on Apple Silicon. The project serves a static interface from `web/` and uses MLX Audio for inference. The original package UI stays untouched.
+Local speech synthesis and reusable Breeze TTS 2 voices on Apple Silicon. This repository includes a local fork of [MLX Audio](https://github.com/Blaizzy/mlx-audio) v0.6.13 under `mlx-audio/`. uv installs that directory in editable mode. Studio runs from the same checkout.
 
 ## Start
 
-Install mise and place a complete MLX Audio TTS model under `~/.omlx/models/`. The tested installation is `mlx-community/Breeze-TTS-2-mlx`, including its tokenizer and both weight shards. From the repository root, review `mise.toml` and run the following commands.
+Install mise, review `mise.toml`, and run these commands at the repository root.
 
 ```sh
 mise trust
@@ -14,27 +14,36 @@ mise run models
 mise run start
 ```
 
-Open [Voice Cloner](http://localhost:3000). The API listens on 127.0.0.1:8000. Stop both with Ctrl+C. To use the bundled MLX Audio Studio instead, stop Voice Cloner and run `mise run studio`. Studio retains its upstream model options and download behavior.
+Open [Studio](http://localhost:3000/text-to-speech). The first launch installs the locked npm dependencies. The API runs on 127.0.0.1:8000. Stop both servers with Ctrl+C. The **Classic Studio** link opens the original TTS page. Other Studio tools remain in the sidebar. Offline mode means tools that require uncached Hub assets may fail.
 
-## Generate speech
+## Create and reuse a voice
 
-1. Choose a local model. Click **Refresh** after installing more models.
-2. For Breeze cloning, select a clear audio sample (WAV recommended) and enter its exact transcript. Leave both blank for speech without a reference.
-3. Enter English or Mandarin text. Breeze infers the language from the text. Try “Welcome home” or “歡迎回家” with an optional direction such as “溫柔而開心”.
-4. Adjust generation settings if needed, then select **Generate speech**. The first request loads the model. Play or download the WAV in the browser.
+1. Choose a local model. The tested model is `mlx-community/Breeze-TTS-2-mlx`.
+2. Choose a clear recording you have permission to use. WAV is recommended. Enter exactly what the speaker said.
+3. Enter a name and choose **Save voice**. For a one-off reference, skip saving. Leave the sample and transcript empty to synthesize without cloning.
+4. With the voice selected, enter English or Mandarin text. Breeze infers language from the text. Try “Welcome home” or “歡迎回家” with a direction like “溫柔而開心”.
+5. Adjust **Generation settings** if desired. Select **Generate speech** to listen or download a WAV.
 
-Only use voices with permission. The installed Breeze model card specifies research and non-commercial use. Review the model's LICENSE before use. Other TTS families may require different inputs or lack cloning support.
+Choose a saved voice on future visits. Profiles store a 24 kHz mono WAV and a transcript in a private directory under `~/.voice-cloner/voices/<uuid>/`. The upload limit for saving is 16 MiB. Set `VOICE_CLONER_HOME` to relocate this data. Files are unencrypted. **Delete profile** removes both files. Downloads are separate.
 
-## Local discovery
+Breeze encodes the reference on first use. Each loaded Breeze model keeps the last file's tokens in memory until another reference replaces them or the model is unloaded. After restarting, the saved audio is encoded again automatically. No new model weights are trained. Other models can have different voice and language requirements.
 
-`mise run models` scans without starting inference. To change the search root, set `OMLX_MODELS_DIR` before launching, for example `OMLX_MODELS_DIR=/Volumes/Models mise run start`.
+The installed Breeze model card specifies research and non-commercial use. Review its LICENSE before use.
 
-`GET /v1/models` combines the on-disk inventory with MLX Audio's in-memory list. Upstream POST loads a model into the running process and does not persist a catalog. The dropdown uses only local entries. Each ID is an absolute directory path suitable for `POST /v1/audio/speech`. The scanner checks non-hidden directories for a config recognized as TTS by the installed MLX Audio registry and nonempty safetensors files. For indexed models it checks every listed shard. This does not verify weight integrity or auxiliary files.
+## Local discovery and API
 
-The API runs with Hugging Face offline mode enabled. Missing assets may prevent generation. Model files are used in place. The separate oMLX service on port 11435 is independent and may consume additional memory if it also loads the model.
+Place complete models under `~/.omlx/models/` or set `OMLX_MODELS_DIR` before launching. Use **Refresh** after adding models. The scanner walks non-hidden directories, checks config types against the MLX Audio TTS registry and requires nonempty safetensors weights, including every indexed shard. It does not verify weight integrity or auxiliary files. Keep Breeze's audio tokenizer alongside its weights.
 
-## Development and privacy
+- `GET /v1/models` combines discovered models and the server's in-memory list. The dropdown uses local entries. Each ID is an absolute path. POST loads a model for the current process.
+- `GET /v1/profiles` lists saved names and IDs. POST accepts multipart fields `name`, `audio` and `transcript`. DELETE uses `/v1/profiles/{id}`.
+- `POST /v1/audio/speech` accepts `profile_id` in place of `ref_audio` and `ref_text`. Pass the model ID, `input`, and optionally `instruct` and sampling settings.
 
-Run `mise run test` for discovery tests and `node --check web/app.js` for JavaScript syntax. Python dependencies are locked in `uv.lock`. The frontend needs no npm installation.
+Keep the unauthenticated API on loopback. It exposes local paths and accepts local file inputs. The mise API task enables local extensions and Hugging Face offline mode. The oMLX service on port 11435 remains independent. Both services can consume memory if they load the same weights.
 
-Keep the API on loopback. It exposes local paths and accepts local file inputs. The UI sends reference audio to the local API in memory. Save private files outside the repository or in ignored directories such as `recordings/`, `references/` and `outputs/`. Keep credentials in environment variables or ignored local files. Review `git status` before committing.
+## Development
+
+- `mise run test` runs discovery and profile tests using temporary files.
+- Run `node_modules/.bin/tsc --noEmit` from `mlx-audio/mlx_audio/ui/` after installing UI dependencies.
+- The fork is a Git subtree based on upstream tag `v0.6.13`. On a new clone, add the remote with `git remote add upstream https://github.com/Blaizzy/mlx-audio.git`. To update, review the target release, then run `git subtree pull --prefix=mlx-audio upstream <tag> --squash` on a branch. Check both lockfiles and retest before merging.
+- Local changes live in `mlx_audio/local_models.py`, `voice_profiles.py`, `server.py`, the Breeze model and the Studio TTS page inside the subtree. Upstream licensing is in [mlx-audio/LICENSE](mlx-audio/LICENSE).
+- Keep credentials, user recordings and generated audio outside Git. The imported upstream tree includes its own sample and test audio. Check staged files before committing.

@@ -5,3 +5,6 @@ requires-python = ">=3.13"
 dependencies = [
     "mlx-audio[server]>=0.6.13",
 ]
+
+[tool.uv.sources]
+mlx-audio = { path = "mlx-audio", editable = true }

@@ -112,6 +112,7 @@ function OrbMesh({ isListening, isProcessing, audioUrl }: AudioOrbProps) {
       try {
         micStream = await navigator.mediaDevices.getUserMedia({ audio: true })
         const audioContext = analyserRef.current.context
+        if (!(audioContext instanceof AudioContext)) return
         sourceNode = audioContext.createMediaStreamSource(micStream)
         sourceNode.connect(analyserRef.current)
       } catch (error) {

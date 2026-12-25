@@ -3,22 +3,28 @@ node = "24"
 python = "3.13"
 uv = "latest"
 
-[tasks.studio]
-description = "Start MLX Audio Studio"
-run = "uv run mlx_audio.server --host 127.0.0.1 --port 8000 --start-ui"
-
 [tasks.models]
-run = "uv run --locked python discovery.py"
+run = "uv run --locked python -m mlx_audio.local_models"
 
 [tasks.api]
-env = { HF_HUB_OFFLINE = "1" }
-run = "uv run --locked uvicorn server:app --host 127.0.0.1 --port 8000 --loop asyncio"
+env = { HF_HUB_OFFLINE = "1", MLX_LOCAL_STUDIO = "1", MLX_AUDIO_ALLOWED_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000" }
+run = "uv run --locked uvicorn mlx_audio.server:app --host 127.0.0.1 --port 8000 --loop asyncio"
+
+[tasks.install-ui]
+dir = "mlx-audio/mlx_audio/ui"
+sources = ["package.json", "package-lock.json"]
+outputs = ["node_modules/.package-lock.json"]
+run = "npm ci --no-audit --no-fund"
 
 [tasks.web]
-run = "python -m http.server 3000 --bind 127.0.0.1 --directory web"
+depends = ["install-ui"]
+dir = "mlx-audio/mlx_audio/ui"
+env = { NEXT_TELEMETRY_DISABLED = "1" }
+run = "npm run dev -- --hostname 127.0.0.1 --port 3000"
 
 [tasks.start]
-description = "Start Voice Cloner and MLX Audio"
+alias = "studio"
+description = "Start the local MLX Audio Studio fork"
 depends = ["api", "web"]
 
 [tasks.test]

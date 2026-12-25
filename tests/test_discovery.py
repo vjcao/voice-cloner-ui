@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from discovery import discover
+from mlx_audio.local_models import discover
 
 
 class DiscoveryTests(unittest.TestCase):
